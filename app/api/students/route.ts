@@ -10,9 +10,7 @@ export const runtime = "nodejs";
 
 const studentSchema = z.object({
   firstName: z.string().trim().min(2, "First name is required"),
-
   middleName: z.string().trim().optional().default(""),
-
   lastName: z.string().trim().min(2, "Last name is required"),
 
   dateOfBirth: z.coerce.date(),
@@ -47,7 +45,10 @@ const studentSchema = z.object({
   guardianPhone: z
     .string()
     .trim()
-    .regex(/^\+?[0-9\s()-]{7,20}$/, "Invalid guardian phone number"),
+    .regex(
+      /^\+?[0-9\s()-]{7,20}$/,
+      "Invalid guardian phone number",
+    ),
 
   guardianEmail: z
     .union([z.literal(""), z.string().trim().email()])
@@ -60,13 +61,29 @@ const studentSchema = z.object({
 
   emergencyPhone: z.string().trim().optional().default(""),
 
-  emergencyRelationship: z.string().trim().optional().default(""),
+  emergencyRelationship: z
+    .string()
+    .trim()
+    .optional()
+    .default(""),
 
-  medicalConditions: z.string().trim().optional().default(""),
+  medicalConditions: z
+    .string()
+    .trim()
+    .optional()
+    .default(""),
 
-  bloodGroup: z.string().trim().optional().default(""),
+  bloodGroup: z
+    .string()
+    .trim()
+    .optional()
+    .default(""),
 
-  genotype: z.string().trim().optional().default(""),
+  genotype: z
+    .string()
+    .trim()
+    .optional()
+    .default(""),
 });
 
 type StudentPayload = z.infer<typeof studentSchema>;
@@ -82,36 +99,108 @@ function createTemporaryPassword(): string {
   return `Dws@${randomInt(100000, 1000000)}`;
 }
 
+/**
+ * Convert MongoDB _id into a frontend-safe id.
+ *
+ * IMPORTANT:
+ * Never expose passwordHash.
+ */
 function toSafeStudent(student: {
   _id: unknown;
   firstName: string;
   middleName?: string;
   lastName: string;
-  fullName: string;
+  fullName?: string;
+
+  dateOfBirth: Date;
+
+  gender: "Male" | "Female";
+
+  nationality: string;
+  stateOfOrigin?: string;
+  address: string;
+
+  profileImage?: string;
+
   admissionNo: string;
   academicSession: string;
   className: string;
-  status: string;
+  previousSchool?: string;
+
   guardianName: string;
+  guardianRelationship: string;
   guardianPhone: string;
+  guardianEmail?: string;
+  guardianAddress?: string;
+
+  emergencyName?: string;
+  emergencyPhone?: string;
+  emergencyRelationship?: string;
+
+  medicalConditions?: string;
+  bloodGroup?: string;
+  genotype?: string;
+
+  status: string;
+
   createdAt: Date;
+  updatedAt?: Date;
 }) {
   return {
     id: String(student._id),
+
     firstName: student.firstName,
     middleName: student.middleName ?? "",
     lastName: student.lastName,
-    fullName: student.fullName,
+
+    fullName:
+      student.fullName ||
+      [student.firstName, student.middleName, student.lastName]
+        .filter(Boolean)
+        .join(" "),
+
+    dateOfBirth: student.dateOfBirth
+      ? new Date(student.dateOfBirth).toISOString()
+      : "",
+
+    gender: student.gender,
+
+    nationality: student.nationality,
+    stateOfOrigin: student.stateOfOrigin ?? "",
+    address: student.address,
+
+    profileImage: student.profileImage ?? "",
+
     admissionNo: student.admissionNo,
     academicSession: student.academicSession,
     className: student.className,
-    status: student.status,
+    previousSchool: student.previousSchool ?? "",
+
     guardianName: student.guardianName,
+    guardianRelationship: student.guardianRelationship,
     guardianPhone: student.guardianPhone,
+    guardianEmail: student.guardianEmail ?? "",
+    guardianAddress: student.guardianAddress ?? "",
+
+    emergencyName: student.emergencyName ?? "",
+    emergencyPhone: student.emergencyPhone ?? "",
+    emergencyRelationship: student.emergencyRelationship ?? "",
+
+    medicalConditions: student.medicalConditions ?? "",
+    bloodGroup: student.bloodGroup ?? "",
+    genotype: student.genotype ?? "",
+
+    status: student.status,
+
     createdAt: student.createdAt,
+    updatedAt: student.updatedAt,
   };
 }
 
+/**
+ * POST
+ * Create student
+ */
 export async function POST(request: Request) {
   try {
     const body: unknown = await request.json();
@@ -136,7 +225,9 @@ export async function POST(request: Request) {
     let admissionNo = data.admissionNo;
 
     if (admissionNo) {
-      const existingStudent = await Student.exists({ admissionNo });
+      const existingStudent = await Student.exists({
+        admissionNo,
+      });
 
       if (existingStudent) {
         return NextResponse.json(
@@ -151,10 +242,15 @@ export async function POST(request: Request) {
       let attempts = 0;
 
       do {
-        admissionNo = createAdmissionNumber(data.academicSession);
+        admissionNo = createAdmissionNumber(
+          data.academicSession,
+        );
+
         attempts += 1;
 
-        const existingStudent = await Student.exists({ admissionNo });
+        const existingStudent = await Student.exists({
+          admissionNo,
+        });
 
         if (!existingStudent) {
           break;
@@ -164,7 +260,8 @@ export async function POST(request: Request) {
           return NextResponse.json(
             {
               success: false,
-              message: "Unable to generate a unique admission number.",
+              message:
+                "Unable to generate a unique admission number.",
             },
             { status: 500 },
           );
@@ -172,13 +269,21 @@ export async function POST(request: Request) {
       } while (attempts < 10);
     }
 
-    const fullName = [data.firstName, data.middleName, data.lastName]
+    const fullName = [
+      data.firstName,
+      data.middleName,
+      data.lastName,
+    ]
       .filter(Boolean)
       .join(" ");
 
-    const temporaryPassword = createTemporaryPassword();
+    const temporaryPassword =
+      createTemporaryPassword();
 
-    const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+    const passwordHash = await bcrypt.hash(
+      temporaryPassword,
+      12,
+    );
 
     const student = await Student.create({
       ...data,
@@ -198,7 +303,10 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error: unknown) {
-    console.error("STUDENT ENROLLMENT ERROR:", error);
+    console.error(
+      "STUDENT ENROLLMENT ERROR:",
+      error,
+    );
 
     if (
       typeof error === "object" &&
@@ -209,7 +317,8 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          message: "Admission number already exists. Please try again.",
+          message:
+            "Admission number already exists. Please try again.",
         },
         { status: 409 },
       );
@@ -218,41 +327,83 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: "Unable to enroll student at this time.",
+        message:
+          "Unable to enroll student at this time.",
       },
       { status: 500 },
     );
   }
 }
 
-// GET
+/**
+ * GET
+ * Get all students
+ */
 export async function GET(request: Request) {
   try {
     await connectDB();
 
-    const { searchParams } = new URL(request.url);
+    const { searchParams } = new URL(
+      request.url,
+    );
 
-    const search = searchParams.get("search")?.trim() || "";
-    const className = searchParams.get("className")?.trim() || "";
-    const status = searchParams.get("status")?.trim() || "";
+    const search =
+      searchParams.get("search")?.trim() || "";
+
+    const className =
+      searchParams.get("className")?.trim() || "";
+
+    const status =
+      searchParams.get("status")?.trim() || "";
 
     const filter: Record<string, unknown> = {};
 
     if (search) {
       filter.$or = [
-        { firstName: { $regex: search, $options: "i" } },
-        { middleName: { $regex: search, $options: "i" } },
-        { lastName: { $regex: search, $options: "i" } },
-        { fullName: { $regex: search, $options: "i" } },
-        { admissionNo: { $regex: search, $options: "i" } },
+        {
+          firstName: {
+            $regex: search,
+            $options: "i",
+          },
+        },
+        {
+          middleName: {
+            $regex: search,
+            $options: "i",
+          },
+        },
+        {
+          lastName: {
+            $regex: search,
+            $options: "i",
+          },
+        },
+        {
+          fullName: {
+            $regex: search,
+            $options: "i",
+          },
+        },
+        {
+          admissionNo: {
+            $regex: search,
+            $options: "i",
+          },
+        },
       ];
     }
 
-    if (className && className !== "All Classes") {
+    if (
+      className &&
+      className !== "All Classes"
+    ) {
       filter.className = className;
     }
 
-    if (status && status !== "All Statuses") {
+    if (
+      status &&
+      status !== "All Statuses"
+    ) {
       filter.status = status;
     }
 
@@ -261,16 +412,36 @@ export async function GET(request: Request) {
       .select("-passwordHash")
       .lean();
 
+    /**
+     * THIS IS THE IMPORTANT FIX.
+     *
+     * Previously:
+     *
+     * data: students
+     *
+     * which exposed _id but not id.
+     *
+     * Now every student has:
+     *
+     * id: String(_id)
+     */
+    const safeStudents = students.map(
+      (student) => toSafeStudent(student),
+    );
+
     return NextResponse.json(
       {
         success: true,
-        count: students.length,
-        data: students,
+        count: safeStudents.length,
+        data: safeStudents,
       },
       { status: 200 },
     );
   } catch (error) {
-    console.error("GET STUDENTS ERROR:", error);
+    console.error(
+      "GET STUDENTS ERROR:",
+      error,
+    );
 
     return NextResponse.json(
       {

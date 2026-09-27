@@ -100,6 +100,7 @@ export default function NewStudentPage() {
   const [profileImage, setProfileImage] = useState("");
   const [imageName, setImageName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [completed, setCompleted] = useState(false);
 
   const handleChange = (
@@ -115,31 +116,78 @@ export default function NewStudentPage() {
     }));
   };
 
-  const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-
     if (!file) return;
 
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       toast.error("Please upload a JPG, PNG, or WebP image.");
+      event.target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
       toast.error("Profile photo must not exceed 5MB.");
+      event.target.value = "";
       return;
     }
 
-    const reader = new FileReader();
+    try {
+      setUploadingImage(true);
 
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setProfileImage(reader.result);
-        setImageName(file.name);
+      const uploadData = new FormData();
+      uploadData.append("file", file);
+
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        body: uploadData,
+      });
+
+      const result: unknown = await response.json();
+
+      if (!response.ok) {
+        const message =
+          typeof result === "object" &&
+          result !== null &&
+          "message" in result &&
+          typeof result.message === "string"
+            ? result.message
+            : "Failed to upload profile photo.";
+
+        throw new Error(message);
       }
-    };
 
-    reader.readAsDataURL(file);
+      const secureUrl =
+        typeof result === "object" &&
+        result !== null &&
+        "data" in result &&
+        typeof result.data === "object" &&
+        result.data !== null &&
+        "secure_url" in result.data &&
+        typeof result.data.secure_url === "string"
+          ? result.data.secure_url
+          : "";
+
+      if (!secureUrl) {
+        throw new Error("Cloudinary did not return an image URL.");
+      }
+
+      setProfileImage(secureUrl);
+      setImageName(file.name);
+      toast.success("Profile photo uploaded successfully.");
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to upload profile photo.";
+
+      toast.error(message);
+      setProfileImage("");
+      setImageName("");
+    } finally {
+      setUploadingImage(false);
+      event.target.value = "";
+    }
   };
 
   const removeImage = () => {
@@ -149,6 +197,11 @@ export default function NewStudentPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (uploadingImage) {
+      toast.error("Please wait for the profile photo to finish uploading.");
+      return;
+    }
 
     if (
       !formData.firstName.trim() ||
@@ -196,10 +249,15 @@ export default function NewStudentPage() {
         const message =
           typeof result === "object" &&
           result !== null &&
-          "error" in result &&
-          typeof result.error === "string"
-            ? result.error
-            : "Unable to enroll student. Please try again.";
+          "message" in result &&
+          typeof result.message === "string"
+            ? result.message
+            : typeof result === "object" &&
+                result !== null &&
+                "error" in result &&
+                typeof result.error === "string"
+              ? result.error
+              : "Unable to enroll student. Please try again.";
 
         throw new Error(message);
       }
@@ -332,6 +390,11 @@ export default function NewStudentPage() {
                       alt="Student preview"
                       className="h-full w-full object-cover"
                     />
+                  ) : uploadingImage ? (
+                    <div className="flex flex-col items-center gap-2 text-slate-400">
+                      <span className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-[#145337]" />
+                      <span className="text-[10px] font-semibold">Uploading</span>
+                    </div>
                   ) : (
                     <ImagePlus size={28} className="text-slate-300" />
                   )}
@@ -340,11 +403,12 @@ export default function NewStudentPage() {
                 <div>
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
                     <ImagePlus size={17} />
-                    Upload photo
+                    {uploadingImage ? "Uploading..." : "Upload photo"}
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
                       onChange={handleImageChange}
+                      disabled={uploadingImage}
                       className="hidden"
                     />
                   </label>
@@ -628,7 +692,7 @@ export default function NewStudentPage() {
                 </h3>
                 <p className="mt-1 text-xs leading-5 text-emerald-800/70">
                   Please confirm that the information provided is accurate.
-                  Student records will eventually be stored securely in the
+                  Student records will be stored securely in the
                   school management system.
                 </p>
               </div>
