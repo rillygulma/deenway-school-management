@@ -1,8 +1,11 @@
+
 "use client";
 
 import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,36 +16,104 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+
 import { toast } from "react-hot-toast";
 
+interface LoginResponse {
+  success?: boolean;
+  message?: string;
+  role?: string;
+  redirectTo?: string;
+  user?: {
+    id: string;
+    fullName: string;
+    role: string;
+  };
+}
+
+const ALLOWED_DASHBOARDS = [
+  "/admin-dashboard",
+  "/teacher-dashboard",
+  "/account-officer-dashboard",
+  "/guardian-dashboard",
+];
+
 export default function LoginPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault();
 
-    if (!email.trim() || !password.trim()) {
+    if (!email.trim() || !password) {
       toast.error("Please enter your login details.");
       return;
     }
 
     setLoading(true);
 
-    // Authentication API will be connected in the next step.
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          identifier: email.trim(),
+          password,
+          rememberMe,
+        }),
+      });
 
-    toast.success("Login interface is ready for authentication.");
+      const data: LoginResponse = await response.json();
 
-    setLoading(false);
+      if (!response.ok || !data.success) {
+        toast.error(
+          data.message || "Unable to login. Please try again.",
+        );
+        return;
+      }
+
+      // Validate the dashboard returned by the server.
+      if (
+        !data.redirectTo ||
+        !ALLOWED_DASHBOARDS.includes(data.redirectTo)
+      ) {
+        toast.error("Invalid dashboard destination.");
+        return;
+      }
+
+      toast.success(
+        `Welcome back, ${data.user?.fullName || "User"}!`,
+      );
+
+      // Navigate to the dashboard assigned to the account role.
+      router.replace(data.redirectTo);
+      router.refresh();
+    } catch (error) {
+      console.error("LOGIN ERROR:", error);
+
+      toast.error(
+        "Unable to connect to the server. Please try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <main className="min-h-screen bg-[#f4f7f4]">
       <div className="grid min-h-screen lg:grid-cols-[1.05fr_0.95fr]">
+
         {/* Branding panel */}
         <section className="relative hidden overflow-hidden bg-[#104b32] lg:flex lg:flex-col lg:justify-between">
           <div className="absolute -right-48 -top-48 h-150 w-150 rounded-full border border-white/10" />
@@ -58,6 +129,7 @@ export default function LoginPage() {
                 className="rounded-full border-2 border-white/20 object-contain"
                 priority
               />
+
               <div>
                 <p className="font-bold tracking-wide text-white">
                   DEENWAY ISLAMIC
@@ -83,15 +155,16 @@ export default function LoginPage() {
             </h1>
 
             <p className="mt-7 max-w-lg text-base leading-8 text-emerald-50/75">
-              Access your school community from one secure platform. Stay
-              connected to learning, school activities, and important
-              announcements.
+              Access your school community from one secure platform.
+              Stay connected to learning, school activities, and
+              important announcements.
             </p>
 
             <div className="mt-10 flex items-center gap-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-[#d7b75a]">
                 <ShieldCheck size={23} />
               </div>
+
               <div>
                 <p className="text-sm font-semibold text-white">
                   Your school, connected
@@ -112,6 +185,7 @@ export default function LoginPage() {
 
         {/* Login panel */}
         <section className="flex min-h-screen flex-col justify-between px-5 py-8 sm:px-10 lg:px-14 xl:px-24">
+
           <div className="flex items-center justify-between lg:justify-end">
             <Link
               href="/"
@@ -131,6 +205,7 @@ export default function LoginPage() {
           </div>
 
           <div className="mx-auto w-full max-w-md py-12">
+
             {/* Mobile logo */}
             <div className="mb-10 flex flex-col items-center text-center lg:hidden">
               <Image
@@ -140,10 +215,14 @@ export default function LoginPage() {
                 height={90}
                 className="rounded-full object-contain"
               />
+
               <h2 className="mt-4 text-lg font-bold text-[#145337]">
                 Deenway Islamic School
               </h2>
-              <p className="mt-1 text-xs text-slate-500">Birnin Kebbi</p>
+
+              <p className="mt-1 text-xs text-slate-500">
+                Birnin Kebbi
+              </p>
             </div>
 
             <div className="mb-9">
@@ -165,13 +244,14 @@ export default function LoginPage() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Email or admission number */}
+
+              {/* Login identifier */}
               <div>
                 <label
                   htmlFor="email"
                   className="mb-2 block text-sm font-semibold text-slate-700"
                 >
-                  Email or Admission Number
+                  Email, Employee ID or Admission Number
                 </label>
 
                 <div className="relative">
@@ -182,20 +262,22 @@ export default function LoginPage() {
 
                   <input
                     id="email"
-                    name="email"
+                    name="identifier"
                     type="text"
                     autoComplete="username"
-                    placeholder="Enter your email or admission number"
+                    placeholder="Enter your login identifier"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    className="h-14 w-full rounded-xl border border-slate-200 bg-white pl-12 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#1b5e3f] focus:ring-4 focus:ring-[#1b5e3f]/10"
+                    disabled={loading}
+                    required
+                    className="h-14 w-full rounded-xl border border-slate-200 bg-white pl-12 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#1b5e3f] focus:ring-4 focus:ring-[#1b5e3f]/10 disabled:opacity-60"
                   />
                 </div>
               </div>
 
               {/* Password */}
               <div>
-                <div className="mb-2 flex items-center justify-between">
+                <div className="mb-2">
                   <label
                     htmlFor="password"
                     className="text-sm font-semibold text-slate-700"
@@ -218,7 +300,9 @@ export default function LoginPage() {
                     placeholder="Enter your password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    className="h-14 w-full rounded-xl border border-slate-200 bg-white pl-12 pr-12 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#1b5e3f] focus:ring-4 focus:ring-[#1b5e3f]/10"
+                    disabled={loading}
+                    required
+                    className="h-14 w-full rounded-xl border border-slate-200 bg-white pl-12 pr-12 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#1b5e3f] focus:ring-4 focus:ring-[#1b5e3f]/10 disabled:opacity-60"
                   />
 
                   <button
@@ -244,9 +328,13 @@ export default function LoginPage() {
                   <input
                     type="checkbox"
                     checked={rememberMe}
-                    onChange={(event) => setRememberMe(event.target.checked)}
+                    onChange={(event) =>
+                      setRememberMe(event.target.checked)
+                    }
+                    disabled={loading}
                     className="h-4 w-4 rounded border-slate-300 accent-[#145337]"
                   />
+
                   <span className="text-sm text-slate-500">
                     Remember me
                   </span>
@@ -266,19 +354,30 @@ export default function LoginPage() {
                 disabled={loading}
                 className="flex h-14 w-full items-center justify-center gap-3 rounded-xl bg-[#145337] text-sm font-bold text-white shadow-lg shadow-[#145337]/10 transition hover:bg-[#0d3c27] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {loading ? "Signing in..." : "Sign in to portal"}
-                {!loading && <ArrowRight size={18} />}
+                {loading ? (
+                  <>
+                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    Signing in...
+                  </>
+                ) : (
+                  <>
+                    Sign in to portal
+                    <ArrowRight size={18} />
+                  </>
+                )}
               </button>
             </form>
 
+            {/* Security notice */}
             <div className="mt-8 flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4">
               <ShieldCheck
                 size={20}
                 className="mt-0.5 shrink-0 text-[#145337]"
               />
+
               <p className="text-xs leading-5 text-slate-500">
-                Your school account is intended for authorized users. Keep
-                your login credentials private.
+                Your school account is intended for authorized users.
+                Keep your login credentials private.
               </p>
             </div>
 
@@ -290,7 +389,8 @@ export default function LoginPage() {
 
           <div className="pt-8 text-center lg:text-right">
             <p className="text-xs text-slate-400">
-              © {new Date().getFullYear()} Deenway Islamic School, Birnin Kebbi
+              © {new Date().getFullYear()} Deenway Islamic School,
+              Birnin Kebbi
             </p>
           </div>
         </section>

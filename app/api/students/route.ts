@@ -43,12 +43,13 @@ const studentSchema = z.object({
     .min(2, "Relationship is required"),
 
   guardianPhone: z
-    .string()
-    .trim()
-    .regex(
-      /^\+?[0-9\s()-]{7,20}$/,
-      "Invalid guardian phone number",
-    ),
+  .string()
+  .trim()
+  .transform((value) => value.replace(/[\s()-]/g, ""))
+  .refine(
+    (value) => /^\+?\d{10,15}$/.test(value),
+    "Enter a valid guardian phone number, e.g. 08031234567 or +2348031234567",
+  ),
 
   guardianEmail: z
     .union([z.literal(""), z.string().trim().email()])

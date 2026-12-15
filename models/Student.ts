@@ -1,4 +1,3 @@
-
 import mongoose, { Document, Model, Schema } from "mongoose";
 
 export type StudentStatus = "Active" | "Pending" | "Inactive";
@@ -24,6 +23,7 @@ export interface IStudent extends Document {
   guardianPhone: string;
   guardianEmail?: string;
   guardianAddress?: string;
+  guardianPasswordHash?: string;
 
   emergencyName?: string;
   emergencyPhone?: string;
@@ -132,6 +132,11 @@ const StudentSchema = new Schema<IStudent>(
       trim: true,
       lowercase: true,
       default: "",
+    },
+
+    guardianPasswordHash: {
+      type: String,
+      select: false,
     },
     guardianAddress: {
       type: String,
